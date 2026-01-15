@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Opinion Labs Trader Card</title>
+<style>
+body { font-family: Arial; background:#f0f2f5; display:flex; flex-direction:column; align-items:center; padding:20px;}
+h1{color:#1e88e5;}
+.input-section, .stats-section, .card-section {background:#fff; padding:20px; margin:10px 0; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.1); width:90%; max-width:600px;}
+input[type=text]{width:70%; padding:8px; border-radius:6px; border:1px solid #ccc; margin-right:10px;}
+button{padding:8px 16px; border:none; background:#1e88e5; color:white; font-weight:bold; border-radius:6px; cursor:pointer;}
+button:hover{background:#1565c0;}
+.stats-table{width:100%; border-collapse: collapse; margin-top:10px;}
+.stats-table td, .stats-table th{border:1px solid #ccc; padding:8px; text-align:left;}
+canvas{border-radius:12px; margin-top:10px;}
+</style>
+</head>
+<body>
+
+<h1>Opinion Labs Trader Card Generator</h1>
+
+<div class="input-section">
+<input type="text" id="userInput" placeholder="Enter wallet address or username">
+<button onclick="fetchUserData()">Fetch Data</button>
+</div>
+
+<div class="stats-section" id="statsSection" style="display:none;">
+<h2>User Stats</h2>
+<table class="stats-table" id="statsTable"></table>
+<button onclick="generateCard()">Generate Card</button>
+</div>
+
+<div class="card-section" id="cardSection" style="display:none;">
+<h2>Trader Card</h2>
+<canvas id="cardCanvas" width="600" height="350"></canvas>
+<br>
+<button onclick="downloadCard()">Download Card</button>
+</div>
+
+<script>
+const API_KEY = 'YOUR_API_KEY_HERE'; // <-- Replace with your Opinion OpenAPI key
+let currentUserData = null;
+
+// ===== FETCH DATA FROM OPINION API =====
+async function fetchUserData() {
+    const username = document.getElementById('userInput').value.trim();
+    if(!username){ alert('Enter wallet or username'); return; }
+
+    try{
+        // Example: fetch latest markets (replace with real user data endpoint if exists)
+        const res = await fetch(`https://openapi.opinion.trade/openapi/market?status=activated&limit=5`, {
+            headers: { 'apikey': API_KEY }
+        });
+        const data = await res.json();
+        
+        if(data.code !== 0){ alert('API Error: ' + data.msg); return; }
+
+        // MOCK USER DATA CALCULATION
+        // You may replace this logic with actual holdings for the wallet/username
+        const markets = data.result.list;
+        let pnl = 0;
+        let volume = 0;
+        let openTrades = [];
+
+        markets.forEach(m=>{
+            const vol = parseFloat(m.volume24h || 0);
+            volume += vol;
+            // Random pnl for demo (replace with real calculation)
+            pnl += vol * (Math.random()*0.05); 
+            // Add a mock open trade
+            openTrades.push({market: m.marketTitle, side:'YES', size: Math.floor(Math.random()*5000)});
+        });
+
+        currentUserData = {
+            profilePic: 'https://i.pravatar.cc/150?u='+username,
+            pnl: Math.floor(pnl),
+            volume: Math.floor(volume),
+            points: Math.floor(Math.random()*1000),
+            leaderboard: Math.floor(Math.random()*100),
+            openTrades: openTrades
+        };
+
+        displayStats(currentUserData);
+
+    } catch(e){
+        alert('Error fetching data: ' + e.message);
+    }
+}
+
+// ===== DISPLAY STATS =====
+function displayStats(data){
+    const statsSection = document.getElementById('statsSection');
+    const table = document.getElementById('statsTable');
+    table.innerHTML = `
+        <tr><th>Field</th><th>Value</th></tr>
+        <tr><td>Wallet / Username</td><td>${document.getElementById('userInput').value}</td></tr>
+        <tr><td>PnL</td><td>$${data.pnl}</td></tr>
+        <tr><td>Points</td><td>${data.points}</td></tr>
+        <tr><td>Volume</td><td>$${data.volume}</td></tr>
+        <tr><td>Leaderboard Position</td><td>#${data.leaderboard}</td></tr>
+        <tr><td>Open Trades</td><td>${data.openTrades.map(t=>`${t.market} (${t.side} $${t.size})`).join('<br>')}</td></tr>
+    `;
+    statsSection.style.display='block';
+    document.getElementById('cardSection').style.display='none';
+}
+
+// ===== CALCULATE TIER =====
+function calculateTier(pnl, volume){
+    const combined = pnl + volume;
+    if(combined >= 200000) return 'Platinum';
+    if(combined >= 50000) return 'Gold';
+    if(combined >= 10000) return 'Silver';
+    return 'Bronze';
+}
+
+// ===== GENERATE CARD =====
+function generateCard(){
+    if(!currentUserData) return;
+    const canvas = document.getElementById('cardCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width, canvas.height);
+
+    // Background
+    ctx.fillStyle = '#1e88e5';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Tier Banner
+    const tier = calculateTier(currentUserData.pnl,currentUserData.volume);
+    let tierColor='#CD7F32';
+    if(tier==='Silver') tierColor='#C0C0C0';
+    if(tier==='Gold') tierColor='#FFD700';
+    if(tier==='Platinum') tierColor='#E5E4E2';
+    ctx.fillStyle = tierColor;
+    ctx.fillRect(0,0,canvas.width,50);
+    ctx.fillStyle='#000';
+    ctx.font='bold 24px Arial';
+    ctx.fillText(`${tier} Tier`,20,35);
+
+    // Profile pic
+    const img = new Image();
+    img.crossOrigin="anonymous";
+    img.src=currentUserData.profilePic;
+    img.onload = ()=>{
+        ctx.drawImage(img,20,70,100,100);
+
+        // User Info
+        ctx.fillStyle='#fff';
+        ctx.font='bold 20px Arial';
+        ctx.fillText('Username:',140,100);
+        ctx.fillText(document.getElementById('userInput').value,250,100);
+        ctx.fillText('PnL: $'+currentUserData.pnl,140,130);
+        ctx.fillText('Volume: $'+currentUserData.volume,140,160);
+        ctx.fillText('Points: '+currentUserData.points,140,190);
+        ctx.fillText('Leaderboard: #'+currentUserData.leaderboard,140,220);
+
+        ctx.fillText('Open Trades:',20,200);
+        currentUserData.openTrades.forEach((t,i)=>{
+            ctx.fillText(`${t.market} (${t.side} $${t.size})`,40,230+i*25);
+        });
+
+        document.getElementById('cardSection').style.display='block';
+    };
+}
+
+// ===== DOWNLOAD CARD =====
+function downloadCard(){
+    const canvas=document.getElementById('cardCanvas');
+    const link=document.createElement('a');
+    link.download='trader_card.png';
+    link.href=canvas.toDataURL('image/png');
+    link.click();
+}
+</script>
+</body>
+</html>
+
